@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>年間予定表</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F3F4F6;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Print Optimization (PDF Layout) */
+        @media print {
+            @page {
+                size: A4 landscape; /* A4 横向き */
+                margin: 8mm; /* 余白を少し絞る */
+            }
+            body {
+                background-color: white !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-area {
+                width: 100% !important;
+                max-width: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+            
+            /* カレンダーマスの高さ（3段が1ページに収まるように） */
+            .print-cell {
+                height: 38px !important;
+            }
+            /* 日付の文字を左上に小さく */
+            .print-date-text {
+                font-size: 10px !important;
+                font-weight: bold !important;
+                color: #111827 !important;
+            }
+            /* ▲や有などの記号を大きく */
+            .print-mark-text {
+                font-size: 18px !important;
+                font-weight: bold !important;
+            }
+            /* 各月のヘッダー（○月） */
+            .print-month-title {
+                font-size: 15px !important;
+                margin-bottom: 2px !important;
+            }
+            /* 曜日ヘッダー */
+            .print-day-header {
+                font-size: 10px !important;
+                padding: 2px 0 !important;
+            }
+            
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            /* 改ページを防ぎ、枠線や影をリセット */
+            .month-block {
+                page-break-inside: avoid;
+                border: none !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-gray-800 h-screen overflow-hidden flex flex-col md:flex-row">
+    
+    <!-- Toast Notifications Container -->
+    <div id="toast-container" class="fixed top-5 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 no-print"></div>
+
+    <!-- Sidebar (Form Panel) -->
+    <aside class="w-full md:w-[400px] bg-white border-r border-gray-200 h-full flex flex-col no-print shrink-0 shadow-sm z-10 relative">
+        
+        <!-- Header / Controls -->
+        <div class="p-4 border-b border-gray-200 bg-gray-50 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+                <h1 class="text-lg font-bold text-gray-700">予定表 管理システム</h1>
+                <button onclick="openSettings()" class="text-gray-500 hover:text-gray-800 transition-colors" title="システム設定">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                </button>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <input type="number" id="year-input" class="w-24 border border-gray-300 rounded px-2 py-1 text-lg font-bold text-center" min="2020" max="2099" onchange="handleYearChange()">
+                <span class="text-gray-600 font-bold">年</span>
+            </div>
+            <p class="text-[11px] text-gray-500">※年を変更すると祝日などが自動計算されます</p>
+
+            <div class="flex gap-2 mt-1">
+                <button onclick="applyToCalendar()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded shadow transition-colors text-sm">
+                    カレンダーに反映
+                </button>
+                <button onclick="window.print()" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded shadow transition-colors flex items-center justify-center gap-1 text-sm" title="印刷">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+                    印刷
+                </button>
+            </div>
+            <button onclick="syncToGoogleCalendar()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded shadow transition-colors flex items-center justify-center gap-2 text-sm mt-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd" /></svg>
+                Googleカレンダー連携
+            </button>
+        </div>
+
+        <!-- Scrollable Form List -->
+        <div id="form-list" class="flex-1 overflow-y-auto p-4 flex flex-col gap-4 bg-gray-50">
+            <!-- Form rows injected by JS -->
+        </div>
+    </aside>
+
+    <!-- Calendar Area -->
+    <main class="flex-1 overflow-y-auto print-area print:h-auto h-full p-4 md:p-8 relative">
+        <div id="calendar-container" class="max-w-[1400px] mx-auto print:max-w-none">
+            <!-- Header for Print and Calendar Grid will be injected here -->
+        </div>
+    </main>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center no-print">
+        <div class="bg-white rounded-lg p-6 w-full max-w-lg shadow-xl m-4">
+            <h2 class="text-xl font-bold mb-4">システム設定</h2>
+            <div class="mb-4">
+                <label class="block text-sm font-bold text-gray-700 mb-2">Googleカレンダー連携用 WebアプリURL</label>
+                <textarea id="gas-url-input" class="w-full border border-gray-300 rounded p-2 text-sm h-24 focus:ring-2 focus:ring-indigo-500 focus:outline-none" placeholder="https://script.google.com/macros/s/.../exec"></textarea>
+                <p class="text-[11px] text-gray-500 mt-1">※GASでデプロイしたWebアプリのURLを入力してください。</p>
+            </div>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeSettings()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded transition-colors">キャンセル</button>
+                <button onclick="saveSettings()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded transition-colors">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        let currentYear = new Date().getFullYear();
+        if (currentYear < 2026) currentYear = 2026; 
+        let appData = {}; 
+        const dayNames = ["日", "月", "火", "水", "木", "金", "土"];
+        
+        // --- データの保存処理 ---
+        function saveAppDataToStorage() {
+            localStorage.setItem('scheduleAppData', JSON.stringify(appData));
+        }
+
+        function showToast(message, type = "info", duration = 3000) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let bgClass = 'bg-gray-800';
+            if (type === 'success') bgClass = 'bg-green-600';
+            if (type === 'error') bgClass = 'bg-red-600';
+            if (type === 'warning') bgClass = 'bg-yellow-500';
+
+            toast.className = `${bgClass} text-white px-6 py-3 rounded shadow-lg font-bold transition-all duration-300 transform translate-y-[-20px] opacity-0 flex items-center gap-2 text-sm`;
+            toast.innerHTML = type === 'success' ? `<span>✅</span> ${message}` : type === 'error' ? `<span>❌</span> ${message}` : type === 'warning' ? `<span>⏳</span> ${message}` : `<span>ℹ️</span> ${message}`;
+            
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-[-20px]', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-20px]');
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
+        }
+
+        function getJapaneseHolidays(year) {
+            const holidays = {};
+            const add = (m, d, name) => {
+                const mm = String(m).padStart(2, '0');
+                const dd = String(d).padStart(2, '0');
+                holidays[`${year}-${mm}-${dd}`] = name;
+            };
+            
+            const getNthMonday = (m, n) => {
+                let d = 1, count = 0;
+                while (d <= 31) {
+                    const date = new Date(year, m - 1, d);
+                    if (date.getDay() === 1) {
+                        count++;
+                        if (count === n) return d;
+                    }
+                    d++;
+                }
+                return -1;
+            };
+
+            const getShunbun = (y) => Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+            const getShubun = (y) => Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+
+            add(1, 1, "元日");
+            add(1, getNthMonday(1, 2), "成人の日");
+            add(2, 11, "建国記念の日");
+            add(2, 23, "天皇誕生日");
+            add(3, getShunbun(year), "春分の日");
+            add(4, 29, "昭和の日");
+            add(5, 3, "憲法記念日");
+            add(5, 4, "みどりの日");
+            add(5, 5, "こどもの日");
+            
+            if (year === 2020) { add(7, 23, "海の日"); add(7, 24, "スポーツの日"); add(8, 10, "山の日"); }
+            else if (year === 2021) { add(7, 22, "海の日"); add(7, 23, "スポーツの日"); add(8, 8, "山の日"); }
+            else {
+                add(7, getNthMonday(7, 3), "海の日");
+                add(8, 11, "山の日");
+                add(10, getNthMonday(10, 2), "スポーツの日");
+            }
+            
+            const keirou = getNthMonday(9, 3);
+            add(9, keirou, "敬老の日");
+            const shubun = getShubun(year);
+            add(9, shubun, "秋分の日");
+            
+            if (shubun - keirou === 2) add(9, keirou + 1, "国民の休日");
+            
+            add(11, 3, "文化の日");
+            add(11, 23, "勤労感謝の日");
+
+            const dateKeys = Object.keys(holidays).sort();
+            const furikae = {};
+            for (const dateStr of dateKeys) {
+                const parts = dateStr.split('-');
+                const d = new Date(parts[0], parts[1] - 1, parts[2]);
+                if (d.getDay() === 0) { 
+                    let nextDay = new Date(d);
+                    nextDay.setDate(nextDay.getDate() + 1);
+                    while (true) {
+                        const ndStr = `${nextDay.getFullYear()}-${String(nextDay.getMonth()+1).padStart(2,'0')}-${String(nextDay.getDate()).padStart(2,'0')}`;
+                        if (holidays[ndStr] || furikae[ndStr]) nextDay.setDate(nextDay.getDate() + 1);
+                        else { furikae[ndStr] = "振替休日"; break; }
+                    }
+                }
+            }
+            return { ...holidays, ...furikae };
+        }
+
+        function initApp() {
+            // --- 起動時に保存されたデータを読み込む ---
+            const storedData = localStorage.getItem('scheduleAppData');
+            if (storedData) {
+                try {
+                    appData = JSON.parse(storedData);
+                } catch(e) {
+                    console.error("保存データの読み込みエラー", e);
+                    appData = {};
+                }
+            }
+
+            document.getElementById('year-input').value = currentYear;
+            ensureYearDataExists(currentYear);
+            renderSidebarForm();
+            renderCalendar();
+        }
+
+        function ensureYearDataExists(year) {
+            if (!appData[year]) {
+                const yearHolidays = getJapaneseHolidays(year);
+                const defaultData = {};
+                
+                for (let m = 1; m <= 12; m++) {
+                    const daysInMonth = new Date(year, m, 0).getDate();
+                    let exRestList = [];
+                    
+                    for (let d = 1; d <= daysInMonth; d++) {
+                        if (yearHolidays[`${year}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`]) {
+                            exRestList.push(d);
+                        }
+                    }
+                    if (m === 1) exRestList.push(2, 3); 
+                    if (m === 8) exRestList.push(13, 14, 15); 
+                    if (m === 12) exRestList.push(29, 30, 31); 
+                    
+                    exRestList = exRestList.filter(d => d <= daysInMonth);
+                    exRestList = [...new Set(exRestList)].sort((a, b) => a - b);
+
+                    defaultData[m] = {
+                        fixedHolidays: ["土", "日"], 
+                        exRest: exRestList.join(','),
+                        paidLeave: "",
+                        halfLeave: "", // 半休の初期化
+                        exWork: ""
+                    };
+                }
+                appData[year] = defaultData;
+                saveAppDataToStorage(); // 新規作成されたデータを保存
+            } else {
+                // 既存データに halfLeave がない場合のマイグレーション
+                let isModified = false;
+                for (let m = 1; m <= 12; m++) {
+                    if (appData[year][m] && appData[year][m].halfLeave === undefined) {
+                        appData[year][m].halfLeave = "";
+                        isModified = true;
+                    }
+                }
+                if(isModified) saveAppDataToStorage(); // マイグレーション結果を保存
+            }
+        }
+
+        function handleYearChange() {
+            const input = document.getElementById('year-input');
+            const newYear = parseInt(input.value, 10);
+            
+            if (isNaN(newYear) || newYear < 2020 || newYear > 2099) {
+                showToast("有効な年を入力してください (2020-2099)", "error");
+                input.value = currentYear;
+                return;
+            }
+            
+            const isNew = !appData[newYear];
+            currentYear = newYear;
+            ensureYearDataExists(currentYear);
+            renderSidebarForm();
+            renderCalendar();
+
+            if (isNew) showToast(`${currentYear}年の祝日を自動計算しました。`, "success");
+        }
+
+        function renderSidebarForm() {
+            const list = document.getElementById('form-list');
+            list.innerHTML = '';
+            const settings = appData[currentYear];
+
+            for (let m = 1; m <= 12; m++) {
+                const monthData = settings[m];
+                
+                let checkboxesHTML = '';
+                dayNames.forEach(day => {
+                    const checked = monthData.fixedHolidays.includes(day) ? 'checked' : '';
+                    checkboxesHTML += `
+                        <label class="flex items-center gap-1 cursor-pointer">
+                            <input type="checkbox" class="form-checkbox text-indigo-600 rounded" 
+                                value="${day}" data-month="${m}" data-type="fixed" ${checked} onchange="updateFormState(${m})">
+                            <span class="text-xs ${day === '日' ? 'text-red-600' : day === '土' ? 'text-blue-600' : 'text-gray-700'}">${day}</span>
+                        </label>
+                    `;
+                });
+
+                const div = document.createElement('div');
+                div.className = "bg-white border border-gray-200 rounded-lg p-3 shadow-sm flex flex-col gap-2.5";
+                div.innerHTML = `
+                    <h3 class="font-bold text-base text-gray-800 border-b pb-1">${m}月</h3>
+                    <div>
+                        <span class="text-[11px] font-bold text-gray-600 block mb-1">定休曜日 (▲赤色)</span>
+                        <div class="flex flex-wrap gap-x-3 gap-y-1">${checkboxesHTML}</div>
+                    </div>
+                    <div>
+                        <span class="text-[11px] font-bold text-gray-600 block mb-1">例外休日 (▲赤色/薄ピンク背景)</span>
+                        <input type="text" id="exRest-${m}" value="${monthData.exRest}" placeholder="例: 1,2,3" class="w-full border border-gray-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-indigo-500 outline-none" onchange="updateFormState(${m})">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <span class="text-[11px] font-bold text-gray-600 block mb-1">有給休暇 (有 青色/太字)</span>
+                            <input type="text" id="paidLeave-${m}" value="${monthData.paidLeave}" placeholder="例: 15" class="w-full border border-gray-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-indigo-500 outline-none" onchange="updateFormState(${m})">
+                        </div>
+                        <div>
+                            <span class="text-[11px] font-bold text-gray-600 block mb-1">半休 (半 オレンジ/太字)</span>
+                            <input type="text" id="halfLeave-${m}" value="${monthData.halfLeave || ''}" placeholder="例: 10" class="w-full border border-gray-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-orange-500 outline-none" onchange="updateFormState(${m})">
+                        </div>
+                    </div>
+                    <div>
+                        <span class="text-[11px] font-bold text-green-700 block mb-1">例外出勤 [最優先] (薄緑背景)</span>
+                        <input type="text" id="exWork-${m}" value="${monthData.exWork}" placeholder="例: 12" class="w-full border border-green-300 bg-green-50 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-green-500 outline-none" onchange="updateFormState(${m})">
+                    </div>
+                `;
+                list.appendChild(div);
+            }
+        }
+
+        function updateFormState(m) {
+            appData[currentYear][m] = {
+                fixedHolidays: Array.from(document.querySelectorAll(`input[data-month="${m}"][data-type="fixed"]:checked`)).map(cb => cb.value),
+                exRest: document.getElementById(`exRest-${m}`).value,
+                paidLeave: document.getElementById(`paidLeave-${m}`).value,
+                halfLeave: document.getElementById(`halfLeave-${m}`).value,
+                exWork: document.getElementById(`exWork-${m}`).value
+            };
+            saveAppDataToStorage(); // 入力が変更されるたびに自動保存
+        }
+
+        function applyToCalendar() {
+            for(let m=1; m<=12; m++) updateFormState(m);
+            showToast("処理中...", "warning", 500);
+            setTimeout(() => {
+                renderCalendar();
+                showToast("カレンダーに反映しました", "success");
+            }, 50); 
+        }
+
+        function splitDays(txt) {
+            if (!txt || txt.trim() === "") return [];
+            return txt.replace(/[　、,]/g, " ").trim().split(/\s+/);
+        }
+
+        function renderCalendar() {
+            const container = document.getElementById('calendar-container');
+            container.innerHTML = ''; 
+            
+            // --- 印刷用ヘッダー (PDFレイアウト準拠) ---
+            const printHeader = document.createElement('div');
+            printHeader.className = "hidden print:block mb-4";
+            printHeader.innerHTML = `
+                <h1 class="text-2xl font-bold text-center mb-1">${currentYear}年 出勤予定管理システム</h1>
+                <p class="text-center text-sm text-gray-600 mb-3">年間カレンダーと出勤日を管理するシステム</p>
+                <div class="flex justify-center items-center gap-5 text-sm font-bold pb-2">
+                    <span class="text-red-600">▲ 定休曜日 / 例外休日</span>
+                    <span class="text-blue-600">有 有給</span>
+                    <span class="text-orange-500">半 半休</span>
+                    <span class="bg-green-100 px-2 py-0.5 border border-green-300 rounded text-gray-800">例外出勤</span>
+                </div>
+            `;
+            container.appendChild(printHeader);
+
+            // --- カレンダーグリッド (印刷時は4列) ---
+            const grid = document.createElement('div');
+            grid.className = "grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 print:grid-cols-4 print:gap-x-3 print:gap-y-4";
+            container.appendChild(grid);
+            
+            const yearHolidays = getJapaneseHolidays(currentYear);
+            const settings = appData[currentYear];
+
+            for (let m = 1; m <= 12; m++) {
+                const monthSettings = settings[m];
+                const fixedArr = monthSettings.fixedHolidays;
+                const exRestArr = splitDays(monthSettings.exRest);
+                const paidLeaveArr = splitDays(monthSettings.paidLeave);
+                const halfLeaveArr = splitDays(monthSettings.halfLeave);
+                const exWorkArr = splitDays(monthSettings.exWork);
+
+                const daysInMonth = new Date(currentYear, m, 0).getDate();
+                const firstDayIdx = new Date(currentYear, m - 1, 1).getDay(); 
+
+                let workDaysCount = 0;
+                let daysCellsHTML = '';
+
+                for (let i = 0; i < firstDayIdx; i++) {
+                    daysCellsHTML += `<div class="print-cell border-r border-b border-gray-300 print:border-gray-500 bg-gray-50"></div>`;
+                }
+
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const dateObj = new Date(currentYear, m - 1, d);
+                    const dayIdx = dateObj.getDay();
+                    const dayOfWeekLabel = dayNames[dayIdx];
+                    const dateKey = `${currentYear}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+                    const holidayName = yearHolidays[dateKey];
+
+                    let val = "", bg = "bg-white", weight = "font-normal";
+                    let isHoliday = false, isPaid = false, isHalf = false, isExWork = false;
+
+                    // --- 1. 基本の日付色設定 (日祝:赤, 土:青, 平日:黒) ---
+                    let dateColor = "text-gray-800";
+                    if (dayIdx === 0 || holidayName) dateColor = "text-red-600";
+                    else if (dayIdx === 6) dateColor = "text-blue-600";
+                    
+                    let markColor = dateColor; // 記号(▲など)のデフォルト色は日付と同じ
+
+                    // --- 2. 各種設定の上書き処理 ---
+                    // 1. 定休判定 (▲は赤色)
+                    if (fixedArr.includes(dayOfWeekLabel)) {
+                        val = "▲"; markColor = "text-red-600"; isHoliday = true;
+                    }
+                    // 2. 例外休日 (▲は赤色、背景薄ピンク)
+                    if (exRestArr.includes(String(d))) {
+                        val = "▲"; markColor = "text-red-600"; bg = "bg-red-100"; isHoliday = true;
+                    }
+                    // 3. 有給 (有は青色)
+                    if (paidLeaveArr.includes(String(d))) {
+                        val = "有"; markColor = "text-blue-600"; weight = "font-bold"; isPaid = true; isHoliday = false;
+                    }
+                    // 4. 半休 (半はオレンジ)
+                    if (halfLeaveArr.includes(String(d))) {
+                        val = "半"; markColor = "text-orange-500"; weight = "font-bold"; isHalf = true; isPaid = false; isHoliday = false;
+                    }
+                    // 5. 例外出勤 (最優先)
+                    if (exWorkArr.includes(String(d))) {
+                        val = ""; bg = "bg-green-100"; isExWork = true;
+                        isHoliday = false; isPaid = false; isHalf = false;
+                    }
+
+                    // 出勤予定日数のカウント（半休は 0.5日）
+                    if (isExWork) workDaysCount += 1;
+                    else if (isHalf) workDaysCount += 0.5;
+                    else if (!isHoliday && !isPaid) workDaysCount += 1;
+
+                    let holidayBadge = holidayName ? `<div class="absolute top-0 right-0 text-[8px] text-red-600 bg-red-50 px-1 border-b border-l border-red-200 print:hidden">祝</div>` : '';
+                    let titleAttr = holidayName ? `title="${holidayName}"` : '';
+
+                    daysCellsHTML += `
+                        <div class="print-cell relative h-12 sm:h-14 md:h-[3.5rem] border-r border-b border-gray-300 print:border-gray-500 flex items-center justify-center ${bg} cursor-default hover:bg-gray-50 transition-colors" ${titleAttr}>
+                            <div class="absolute top-0.5 left-1 text-[10px] print-date-text ${dateColor} font-bold">${d}</div>
+                            ${holidayBadge}
+                            <span class="${markColor} ${weight} text-sm print-mark-text">${val}</span>
+                        </div>
+                    `;
+                }
+
+                const monthBlock = document.createElement('div');
+                monthBlock.className = "bg-white p-3 md:p-4 rounded-xl shadow-sm border border-gray-200 month-block";
+                
+                let headersHTML = dayNames.map(d => `<div class="text-center text-xs print-day-header font-bold py-1 border-r border-b border-gray-300 print:border-gray-500 ${d === '日' ? 'text-red-600' : d === '土' ? 'text-blue-600' : 'text-gray-500 print:text-gray-700'}">${d}</div>`).join('');
+
+                monthBlock.innerHTML = `
+                    <div class="flex justify-between items-end mb-2 print:mb-1">
+                        <h2 class="text-lg font-bold text-gray-800 print-month-title"><span class="text-xl print:text-lg">${m}</span>月</h2>
+                        <span class="text-[11px] font-bold text-gray-700">出勤予定: ${workDaysCount} 日</span>
+                    </div>
+                    <div class="border-t border-l border-gray-300 print:border-gray-500 bg-white">
+                        <div class="grid grid-cols-7 bg-gray-50 print:bg-gray-100">
+                            ${headersHTML}
+                        </div>
+                        <div class="grid grid-cols-7">
+                            ${daysCellsHTML}
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(monthBlock);
+            }
+        }
+
+        const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbwYTuaTAsmK8ZKXj5AOCcKs5IRqgH7NqeVgUDKTyUc1441QXXOgzp18SIQx65uviFXP/exec";
+
+        function openSettings() {
+            document.getElementById('gas-url-input').value = localStorage.getItem('savedGasUrl') || DEFAULT_GAS_URL;
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettings() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function saveSettings() {
+            const url = document.getElementById('gas-url-input').value.trim();
+            localStorage.setItem('savedGasUrl', url);
+            closeSettings();
+            showToast('設定を保存しました', 'success');
+        }
+
+        async function syncToGoogleCalendar() {
+            const url = localStorage.getItem('savedGasUrl') || DEFAULT_GAS_URL;
+            if (!url) {
+                showToast("設定(⚙️)からGASのURLを入力してください", "error", 4000);
+                return;
+            }
+
+            const eventsToSync = [];
+            const settings = appData[currentYear];
+
+            for (let m = 1; m <= 12; m++) {
+                const monthSettings = settings[m];
+                const fixedArr = monthSettings.fixedHolidays;
+                const exRestArr = splitDays(monthSettings.exRest);
+                const paidLeaveArr = splitDays(monthSettings.paidLeave);
+                const halfLeaveArr = splitDays(monthSettings.halfLeave);
+                const exWorkArr = splitDays(monthSettings.exWork);
+                const daysInMonth = new Date(currentYear, m, 0).getDate();
+
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const dayOfWeekLabel = dayNames[new Date(currentYear, m - 1, d).getDay()];
+                    let type = null;
+
+                    // カレンダーの表示順位と同じ優先度で種類を判定
+                    if (fixedArr.includes(dayOfWeekLabel)) type = "会社休日";
+                    if (exRestArr.includes(String(d))) type = "会社休日";
+                    if (paidLeaveArr.includes(String(d))) type = "有給";
+                    if (halfLeaveArr.includes(String(d))) type = "半休";
+                    if (exWorkArr.includes(String(d))) type = null; // 例外出勤で打ち消し
+
+                    if (type) {
+                        eventsToSync.push({
+                            date: `${currentYear}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`,
+                            type: type
+                        });
+                    }
+                }
+            }
+
+            if (eventsToSync.length === 0) {
+                showToast("登録する予定データがありません。", "info");
+                return;
+            }
+
+            showToast(`カレンダーに連携中... (${eventsToSync.length}件)`, "warning", 99999);
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain' }, 
+                    body: JSON.stringify({
+                        action: "syncHolidays",
+                        year: currentYear,
+                        events: eventsToSync
+                    })
+                });
+
+                let result;
+                try {
+                    result = await response.json();
+                } catch (e) {
+                    throw new Error("GASからの応答が不正です。アクセス権限やURL設定を確認してください。");
+                }
+
+                document.getElementById('toast-container').innerHTML = ''; 
+
+                if (result.status === "success") {
+                    showToast(`連携完了: ${result.message}`, "success", 5000);
+                } else {
+                    showToast(`連携エラー: ${result.message}`, "error", 5000);
+                }
+            } catch (error) {
+                console.error(error);
+                document.getElementById('toast-container').innerHTML = ''; 
+                showToast(`通信エラー: ${error.message || "設定(⚙️)をご確認ください"}`, "error", 6000);
+            }
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
