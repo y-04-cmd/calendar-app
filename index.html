@@ -37,7 +37,7 @@
             overflow: hidden;
             text-overflow: ellipsis;
             line-height: 1.1;
-            margin-top: 1px;
+            margin-top: 2px;
             padding: 0 1px;
         }
 
@@ -94,6 +94,7 @@
             /* 各日付セル（高さを固定し、はみ出しを隠す） */
             .print-cell { 
                 height: 38px !important; 
+                min-height: 38px !important;
                 padding: 1px !important;
                 border-right: 1px solid #9ca3af !important;
                 border-bottom: 1px solid #9ca3af !important;
@@ -116,7 +117,7 @@
         }
     </style>
 </head>
-<body class="h-screen overflow-hidden flex flex-col md:flex-row">
+<body class="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row">
     
     <!-- Toast Notification -->
     <div id="toast-container" class="fixed top-5 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 no-print"></div>
@@ -525,7 +526,7 @@
 
                 // 空白セル
                 for (let i = 0; i < firstDayIdx; i++) {
-                    daysCellsHTML += `<div class="print-cell border-r border-b border-slate-100 bg-slate-50/50"></div>`;
+                    daysCellsHTML += `<div class="print-cell border-r border-b border-slate-100 bg-slate-50/50 min-h-[50px]"></div>`;
                 }
 
                 for (let d = 1; d <= daysInMonth; d++) {
@@ -562,15 +563,15 @@
                         workDaysCount++;
                     }
 
-                    // 記号と祝日名のHTML生成
+                    // 記号と祝日名のHTML生成。min-h-[50px] で高さ不足による潰れを防止
                     let innerContent = "";
                     if (markSymbol) innerContent += `<span class="${symbolColor} font-bold text-sm print-mark-text leading-none">${markSymbol}</span>`;
                     if (holidayName) innerContent += `<span class="holiday-text">${holidayName}</span>`;
 
                     daysCellsHTML += `
-                        <div class="print-cell border-r border-b border-slate-200 p-1 flex flex-col items-center justify-start relative ${bgClass}">
+                        <div class="print-cell border-r border-b border-slate-200 p-1 flex flex-col items-center justify-start relative ${bgClass} min-h-[56px] sm:min-h-[64px]">
                             <span class="text-[11px] font-bold w-full text-left print-date-text ${dateColor} leading-none ml-0.5 mt-0.5">${d}</span>
-                            <div class="flex-1 flex flex-col items-center justify-center w-full mt-[-2px]">
+                            <div class="flex-1 flex flex-col items-center justify-center w-full gap-0.5">
                                 ${innerContent}
                             </div>
                         </div>
@@ -581,7 +582,7 @@
                 const totalCells = firstDayIdx + daysInMonth;
                 const remainingCells = (totalCells % 7 === 0) ? 0 : 7 - (totalCells % 7);
                 for (let i = 0; i < remainingCells; i++) {
-                    daysCellsHTML += `<div class="print-cell border-r border-b border-slate-100 bg-slate-50/50"></div>`;
+                    daysCellsHTML += `<div class="print-cell border-r border-b border-slate-100 bg-slate-50/50 min-h-[50px]"></div>`;
                 }
 
                 const monthBlock = document.createElement('div');
@@ -613,7 +614,6 @@
             document.getElementById('gas-url-input').value = localStorage.getItem('savedGasUrl') || "";
             
             modal.classList.remove('hidden');
-            // 少し遅延させてアニメーション発火
             setTimeout(() => {
                 modal.classList.remove('opacity-0');
                 content.classList.remove('scale-95');
@@ -676,11 +676,18 @@
         }
 
         window.onload = () => {
-            document.getElementById('year-input').value = currentYear;
-            setStartOfWeek(startOfWeek);
-            loadData(currentYear);
+            // Guard logic just in case app starts before components are fully ready
+            try {
+                document.getElementById('year-input').value = currentYear;
+                setStartOfWeek(startOfWeek);
+                loadData(currentYear);
+            } catch (e) {
+                console.error("Initialization error:", e);
+                // Fallback direct load
+                ensureYearDataExists(currentYear);
+                renderCalendar();
+            }
         };
     </script>
 </body>
 </html>
-```
